@@ -1,12 +1,9 @@
 <!doctype html><html lang=en><head><meta charset=utf-8><title>FileLink</title></head><body style="font-family:sans-serif;background:#111;color:#fff;text-align:center;padding:40px">
-<h1>FileLink</h1><p>Upload up to 100 MB, get direct link</p>
-<input id=token type=password placeholder="GitHub token" style="width:300px"><br><br>
+<h1>FileLink</h1><p>Upload up to 200 MB, get direct link</p>
 <input id=file type=file><br><br><button id=up>Upload</button><p id=msg></p><a id=link style="color:#6cf"></a>
 <script>
-up.onclick=async()=>{let f=file.files[0];if(!f||f.size>100*1024*1024)return msg.textContent='Pick file up to 100 MB';
-msg.textContent='Uploading...';let b=new Uint8Array(await f.arrayBuffer()),s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));
-let name=Date.now()+'-'+f.name.replace(/[^a-zA-Z0-9._-]/g,'_');
-let r=await fetch('https://api.github.com/repos/lfdev1/FileLink/contents/files/'+name,{method:'PUT',headers:{Authorization:'Bearer '+token.value},body:JSON.stringify({message:'upload '+name,content:btoa(s)})});
-let j=await r.json();if(!r.ok)return msg.textContent=j.message;
-let url='https://raw.githubusercontent.com/lfdev1/FileLink/main/files/'+name;link.href=url;link.textContent=url;msg.textContent='Done!';}
+up.onclick=async()=>{let f=file.files[0];if(!f)return msg.textContent='Pick a file';
+msg.textContent='Uploading...';let d=new FormData();d.append('reqtype','fileupload');d.append('fileToUpload',f);
+try{let r=await fetch('https://catbox.moe/user/api.php',{method:'POST',body:d});let t=await r.text();
+if(t.startsWith('http')){link.href=t;link.textContent=t;msg.textContent='Done!'}else msg.textContent=t}catch(e){msg.textContent='Error: '+e.message}}
 </script></body></html>
