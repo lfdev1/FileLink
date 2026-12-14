@@ -3,7 +3,7 @@
 <input id=file type=file><br><br><button id=up>Upload</button><p id=msg></p><a id=link style="color:#6cf"></a>
 <script>
 up.onclick=async()=>{let f=file.files[0];if(!f)return msg.textContent='Pick a file';
-msg.textContent='Uploading...';let d=new FormData();d.append('reqtype','fileupload');d.append('fileToUpload',f);
-try{let r=await fetch('https://catbox.moe/user/api.php',{method:'POST',body:d});let t=await r.text();
+msg.textContent='Uploading...';let d=new FormData();d.append('reqtype','fileupload');d.append('time','72h');d.append('fileToUpload',f);
+try{let r=await fetch('https://litterbox.catbox.moe/resources/internals/api.php',{method:'POST',body:d});let t=await r.text();
 if(t.startsWith('http')){link.href=t;link.textContent=t;msg.textContent='Done!'}else msg.textContent=t}catch(e){msg.textContent='Error: '+e.message}}
 </script></body></html>
