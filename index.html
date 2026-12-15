@@ -1,5 +1,68 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>FileLink</title><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0f1226;color:#fff;min-height:100vh;display:grid;place-items:center;padding:20px}.card{width:100%;max-width:480px;background:#1a1e3a;border-radius:24px;padding:32px;text-align:center;box-shadow:0 20px 60px #0008}h1{margin:0;font-size:42px;background:linear-gradient(90deg,#00d4ff,#ff2ea6);-webkit-background-clip:text;color:transparent}p{color:#aab}label{display:block;border:2px dashed #445;border-radius:16px;padding:28px;cursor:pointer}input{display:none}button{width:100%;padding:16px;border:0;border-radius:14px;background:linear-gradient(90deg,#00d4ff,#ff2ea6);color:#fff;font-size:18px;font-weight:700;margin-top:16px}a{color:#6cf;word-break:break-all}#bar{height:8px;background:#333;border-radius:99px;overflow:hidden;margin-top:16px;display:none}#fill{height:100%;width:0;background:#00d4ff}</style></head><body><div class=card><h1>FileLink</h1><p>Upload up to 200 MB, get direct link</p><label id=drop>Tap to pick file<input id=file type=file></label><button id=up>Upload</button><div id=bar><div id=fill></div></div><p id=msg></p><a id=link></a><button id=copy style="display:none">Copy link</button></div><script>
-let f;file.onchange=()=>{f=file.files[0];drop.firstChild.textContent=f?f.name:'Tap to pick file'};
-up.onclick=()=>{if(!f)return msg.textContent='Pick a file';bar.style.display='block';msg.textContent='Uploading...';let d=new FormData();d.append('reqtype','fileupload');d.append('time','72h');d.append('fileToUpload',f);let x=new XMLHttpRequest();x.open('POST','https://litterbox.catbox.moe/resources/internals/api.php');x.upload.onprogress=e=>fill.style.width=(e.loaded/e.total*100)+'%';x.onload=()=>{let t=x.responseText.trim();if(t.startsWith('http')){link.href=t;link.textContent=t;copy.style.display='block';msg.textContent='Done!'}else msg.textContent=t};x.onerror=()=>msg.textContent='Error';x.send(d)};
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>FileLink</title><style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0f1226;color:#fff;min-height:100vh;display:grid;place-items:center;padding:20px}.card{width:100%;max-width:480px;background:#1a1e3a;border-radius:24px;padding:32px;text-align:center;box-shadow:0 20px 60px #0008}h1{margin:0;font-size:42px;background:linear-gradient(90deg,#00d4ff,#ff2ea6);-webkit-background-clip:text;color:transparent}p{color:#aab}label{display:block;border:2px dashed #445;border-radius:16px;padding:28px;cursor:pointer}input{display:none}button{width:100%;padding:16px;border:0;border-radius:14px;background:linear-gradient(90deg,#00d4ff,#ff2ea6);color:#fff;font-size:18px;font-weight:700;margin-top:16px}button:disabled{opacity:.6}a{color:#6cf;word-break:break-all}#bar{height:8px;background:#333;border-radius:99px;overflow:hidden;margin-top:16px;display:none}#fill{height:100%;width:0;background:#00d4ff}</style></head><body><div class=card><h1>FileLink</h1><p>Upload up to 200 MB, get direct link</p><label id=drop>Tap to pick file<input id=file type=file></label><button id=up>Upload</button><div id=bar><div id=fill></div></div><p id=msg></p><a id=link></a><button id=copy style="display:none">Copy link</button></div><script>
+let f;
+file.onchange=()=>{f=file.files[0];drop.firstChild.textContent=f?f.name:'Tap to pick file'};
+// Send one upload request; resolves only with a clean https link, never raw server HTML.
+function send(url,body,parse){
+  return new Promise((resolve,reject)=>{
+    let x=new XMLHttpRequest();
+    x.open('POST',url);
+    x.upload.onprogress=e=>{if(e.lengthComputable)fill.style.width=(e.loaded/e.total*100)+'%'};
+    x.onload=()=>{
+      let t=(x.responseText||'').trim();
+      if(x.status<200||x.status>=300||t.startsWith('<'))return reject(new Error('bad response '+x.status));
+      try{
+        let u=parse(t);
+        if(/^https:\/\/\S+$/.test(u))resolve(u);else reject(new Error('no link'));
+      }catch(e){reject(e)}
+    };
+    x.onerror=()=>reject(new Error('network'));
+    x.onabort=()=>reject(new Error('aborted'));
+    x.send(body);
+  });
+}
+function form(fields){
+  let d=new FormData();
+  for(let k in fields)d.append(k,fields[k]);
+  return d;
+}
+const providers=[
+  // 1) Litterbox (original, link lasts 72h)
+  ()=>send('https://litterbox.catbox.moe/resources/internals/api.php',
+    form({reqtype:'fileupload',time:'72h',fileToUpload:f}),
+    t=>t.split(/\s+/)[0]),
+  // 2) Filebin backup: direct link, random bin so names never clash
+  ()=>{
+    let bin='fl'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+    let name=f.name.replace(/[^A-Za-z0-9._-]/g,'_')||'file';
+    let url='https://filebin.net/'+bin+'/'+encodeURIComponent(name);
+    return send(url,f,()=>url);
+  },
+  // 3) tmpfiles last resort
+  ()=>send('https://tmpfiles.org/api/v1/upload',
+    form({file:f}),
+    t=>JSON.parse(t).data.url),
+];
+up.onclick=async()=>{
+  if(!f)return msg.textContent='Pick a file';
+  if(f.size>200*1024*1024)return msg.textContent='File too big (max 200 MB)';
+  up.disabled=true;
+  link.removeAttribute('href');link.textContent='';copy.style.display='none';
+  bar.style.display='block';fill.style.width='0';
+  for(let i=0;i<providers.length;i++){
+    try{
+      msg.textContent=i?'Server busy, trying backup...':'Uploading...';
+      fill.style.width='0';
+      let u=await providers[i]();
+      fill.style.width='100%';
+      link.href=u;link.textContent=u;copy.style.display='block';
+      msg.textContent='Done!';
+      up.disabled=false;
+      return;
+    }catch(e){/* try next provider */}
+  }
+  bar.style.display='none';
+  msg.textContent='Upload failed. Try again in a few minutes.';
+  up.disabled=false;
+};
 copy.onclick=()=>navigator.clipboard.writeText(link.href).then(()=>msg.textContent='Copied!');
 </script></body></html>
